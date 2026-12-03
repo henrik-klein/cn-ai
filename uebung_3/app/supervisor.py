@@ -32,7 +32,8 @@ from prompts import lade
 from werkzeuge import Werkzeug
 from workflow import schema_von
 
-SUPERVISOR_PROMPT = "prompts/supervisor.v1.yaml"
+import os
+SUPERVISOR_PROMPT = os.environ.get("SUPERVISOR_PROMPT", "prompts/supervisor.v1.yaml")
 
 # Spezialist: Prompt und erlaubte Werkzeuge. Fehlt ein Werkzeug (etwa tage_bis
 # ohne TODO 2), wird es einfach weggelassen.
