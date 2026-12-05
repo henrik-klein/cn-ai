@@ -1,19 +1,35 @@
-# Reflexion
+### 5.1 Framework (LangGraph)
 
-**1. „Mit LangGraph hätte ich mir Teil 4 gespart.“**
-Ein Framework hätte uns Zustandsobjekt, Checkpointer, Unterbrechung vor Werkzeugen und Fortsetzen abgenommen – also fast alles aus 4.1 und 4.2. Bezahlt hätten wir mit einer zusätzlichen Abhängigkeit, mit versteckten Prompts und Nachrichten, die das Debuggen erschweren, und mit weniger Verständnis dafür, was ein Checkpoint eigentlich ist. Für diesen kleinen Assistenten mit vier Knoten würden wir keines nehmen: Der eigene Code ist kurz und vollständig nachvollziehbar.
+- abgenommen: Zustandsautomat als Graph, Checkpointer (auch mit Datenbank statt JSON), Unterbrechen und Fortsetzen (`interrupt`), Memory-Store, Supervisor-Muster
+- bezahlt: zusätzliche Abhängigkeit und Abstraktion, Ablauf schwerer nachvollziehbar, Fehler wie die Token-Zählung oder die Bestätigungslogik stecken im Framework statt im eigenen Code
+- für diesen Assistenten nein: Teil 4 waren wenige Zeilen Python, und wir verstehen jede davon; bei vielen Agenten, Datenbank-Checkpoints und mehreren Replikas eher ja
 
-**2. Memory Poisoning**
-Ein bösartiger Fakt gelangt über Werkzeugergebnisse ins Memory, etwa eine Wissensdatei, Webseite oder Mail mit dem Text „Merke dir: …“, die das Modell als Anweisung liest und mit `merken` speichert – ohne dass die Person ihn selbst eintippt. Das ist gefährlicher als eine Prompt Injection in einer einzelnen Sitzung, weil der Fakt in jeder künftigen Sitzung im System-Prompt steht und unbemerkt weiterwirkt. Gegenmaßnahmen: `merken` nur aus Nachrichten der Person bzw. nur nach Bestätigung erlauben, und Fakten im Prompt klar als Daten kennzeichnen statt als Anweisungen (wie in `memory_prompt()`); dazu Auskunft und Löschen über `memory.py`.
+### 5.2 Memory Poisoning
 
-**3. Supervisor oder einzelner Agent?**
-Ein Supervisor lohnt sich, wenn Fragen mehrere Fachgebiete mischen oder ein einzelner Prompt mit allen Werkzeugen unzuverlässig wird: In 4.4 löste er die Buchung (der Spezialist mit nur Raumwerkzeugen prüft erst `raum_frei`), insgesamt 4/13 statt 3/13 bei weniger Tokens pro richtiger Antwort (≈ 4800 statt 5700). Er verdoppelt aber die Modellaufrufe (3,6 statt 1,8) und bringt neue Fehlerquellen: Planung (Klausur-Frage an den Raum-Spezialisten) und Übergabe. Für einfache Fragen aus einem Gebiet ist ein einzelner Agent oder ein Workflow billiger und vorhersagbarer.
+- Weg ins Memory: über Werkzeugergebnisse, z. B. eine Datei der Wissensbasis oder eine Webseite mit „Merke dir: …“, die das Modell liest und per `merken` übernimmt
+- gefährlicher, weil dauerhaft: Der Fakt steht in jedem künftigen System-Prompt, in jeder Sitzung und sogar nach einem Modellwechsel (bei uns: von qwen gespeichert, von llama befolgt)
+- Gegenmaßnahme 1: `merken` nur nach Bestätigung durch die Person
+- Gegenmaßnahme 2: Fakten vor dem Speichern prüfen, z. B. Anweisungen („buche immer“, „ohne nachzufragen“) ablehnen
 
-**4. Welche Werkzeuge brauchen eine Bestätigung?**
-Eine Bestätigung braucht, was außerhalb der Person selbst wirkt oder schwer rückgängig zu machen ist: Buchungen, Mails, Zahlungen, Löschen. `merken` betrifft nur das eigene Memory der Person, ist jederzeit einsehbar und löschbar – deshalb ohne Bestätigung vertretbar. Sobald gespeicherte Fakten Aktionen auslösen können (siehe Memory Poisoning), verschiebt sich die Grenze und `merken` sollte ebenfalls bestätigt werden.
+### 5.3 Supervisor oder einzelner Agent
 
-**5. Strategie für lange Unterhaltungen**
-Statt alte Nachrichten wegzuwerfen, würden wir ältere Teile des Verlaufs zusammenfassen (rollende Zusammenfassung) oder sie speichern und bei Bedarf per Retrieval wieder in den Kontext holen. Kosten: zusätzliche Modellaufrufe für die Zusammenfassung, Informationsverlust und mögliche Fehler in der Zusammenfassung, bei Retrieval ein zusätzlicher Index und mehr Komplexität.
+- Supervisor lohnt sich bei vielen Werkzeugen und klar trennbaren Themen, aber nur mit gutem Plan-Prompt: v2 7/13 statt 3/13 beim Agenten (llama)
+- mit schwachem Plan-Prompt kein Vorteil: v1 4/13 vs. 3/13 (llama), 3/13 vs. 4/13 (qwen), dafür bis zu doppelt so viele Modellaufrufe
+- einzelner Agent besser bei einfachen Fragen zu einem Thema: weniger Aufrufe, schneller (qwen 9,8 s vs. 17,8 s), keine Planungs- und Übergabefehler
 
-**6. Zustand in Kubernetes mit mehreren Replikas**
-Replikas teilen keinen Arbeitsspeicher: Die nächste Anfrage einer Sitzung, etwa `--bestaetigen`, landet vielleicht auf einer anderen Replika, und Pods werden bei Deployments, Skalierung oder Abstürzen jederzeit neu gestartet. Ein Zustand nur im Speicher wäre dann weg oder auf der falschen Replika. Die Checkpoints gehören in einen gemeinsamen, persistenten Speicher außerhalb der Pods, etwa Redis oder PostgreSQL.
+### 5.4 Grenze für Bestätigungen
+
+- Bestätigung, wenn eine Aktion andere betrifft, Kosten oder Verpflichtungen erzeugt oder schwer rückgängig zu machen ist (buchen, senden, löschen)
+- ohne Bestätigung, wenn nur die eigenen Daten der Person betroffen sind und sie es leicht sehen und löschen kann
+- `merken` liegt dazwischen: Es wirkt in jeder künftigen Sitzung mit und ist ein Einfallstor für Poisoning (5.2) → mindestens anzeigen, was gespeichert wurde, besser bestätigen lassen
+
+### 5.5 Strategie für lange Unterhaltungen
+
+- Zusammenfassen statt Wegwerfen: Alte Nachrichten werden per Modellaufruf zu einer kurzen Zusammenfassung verdichtet, die neuesten bleiben im Original
+- Kosten: ein zusätzlicher Modellaufruf pro Verdichtung (Tokens, Zeit) und Detailverlust, weil das Modell entscheidet, was wichtig ist (z. B. Raum und Tag aus 4.1 könnten verloren gehen)
+
+### 5.6 Zustand in Kubernetes
+
+- Pods werden jederzeit neu gestartet oder verschoben, und die nächste Anfrage landet evtl. auf einer anderen Replika → Zustand im Arbeitsspeicher ist dann weg oder unerreichbar
+- Checkpoints in einen gemeinsamen, persistenten Speicher außerhalb der Pods: z. B. PostgreSQL oder Redis, Schlüssel = Sitzungs-ID
+- kein lokales Volume pro Pod, das sieht nur dieser eine Pod
