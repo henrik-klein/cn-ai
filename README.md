@@ -10,7 +10,7 @@ which model is used is defined by configuration only, never in code.
 |--------------------------------|--------------------------------------------------------|-------------|
 | [Übung 1](uebung_1/README.md)  | Model server setup, sampling, structured classification | Done        |
 | [Übung 2](uebung_2/README.md)  | Versioned prompts, prompt attacks, knowledge retrieval  | Done        |
-| [Übung 3](uebung_3/README.md)  | Agents, tool calling, MCP, workflows, memory            | In progress |
+| [Übung 3](uebung_3/README.md)  | Agents, tool calling, MCP, workflows, memory            | Done        |
 
 Each exercise README links its solutions and lists its scripts.
 
@@ -50,7 +50,8 @@ All exercises share these services. Additions are listed in the exercise README.
 | `modell-laden` | One-shot job that pulls the models, then exits                     |
 | `app`          | Python client that sends requests to the model server              |
 
-The models `llama3.2:3b` and `qwen2.5:0.5b` are used throughout. They are stored
+The models `llama3.2:3b` and `qwen2.5:0.5b` are used in Übung 1 and 2;
+Übung 3 replaces `qwen2.5:0.5b` with `qwen2.5:3b`. They are stored
 in a Docker volume and survive restarts.
 
 `app/` is mounted into the container, so code changes take effect immediately.

@@ -1,7 +1,5 @@
 # Messung 4.3: Sitzungen mit und ohne Langzeit-Memory
 
-Rohdaten: [llama3.2:3b](messung_sitzungen_llama.txt) · [qwen2.5:3b](messung_sitzungen_qwen.txt)
-
 `[1]`/`[2]` = Sitzung. Bei *kurzzeit* laufen beide Fragen in Sitzung 1, bei *langzeit* startet die zweite Frage eine neue Sitzung. `·` = Runde nur zum Merken, zählt nicht als Treffer.
 
 ## Summen

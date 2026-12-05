@@ -41,6 +41,7 @@ docker compose run --rm app einordnen.py
     ├── llm.py           # shared client, reads config from env
     ├── hallo_llm.py     # single request with TTFT measurement
     ├── sampling.py      # answer variance across temperatures
+    ├── demo_sampling.py # lecture demo: variance, logprobs, tokens
     ├── tokens.py        # token count German vs. English
     ├── einordnen.py     # structured classification of student emails
     └── mails.json       # test emails for einordnen.py

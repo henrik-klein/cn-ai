@@ -13,7 +13,7 @@
   assistant O-108 am Freitag um 9:45 Uhr ist frei.
 ```
 
-## 4.1.1 Rollen in kim.json
+### 4.1.1 Rollen in kim.json
 
 Reihenfolge in kim.json:
 - wie in der Ausgabe von `--verlauf` oben. zusätzlich gibt es am anfang noch den Systempromt mit Rolle system.
@@ -34,13 +34,9 @@ Dazu habe ich keine Information.
 
 `agent.py` hat keinen Zustand, jeder Aufruf beginnt bei null. Das Modell sieht nur „Und um 9:45?“, weiß weder Raum noch Tag. Es ruft `raum_frei` ohne `raum` auf (ungültige Parameter) und übernimmt `2026-12-24` aus der Beschreibung von `tage_bis`. Die Antwort „keine Information“ ist ehrlich – ohne Verlauf ist die Frage nicht beantwortbar.
 
-### 4.1.3 Eingabe-Tokens und Fenster
-
-Volles Fenster (Sitzung kim): Frage 1 kostet 1712 Tokens, Frage 2 kostet 3660 − 1712 = 1948 – mehr, obwohl sie kürzer ist, weil der ganze Verlauf von Frage 1 bei jedem Modellaufruf mitgeschickt wird.
-
-Mit `--fenster 2` (Sitzung kim2):
 ### 4.1.3 Tokens und Kurzzeit-Fenster
 
+- volles Fenster (Sitzung kim): Frage 1 kostet 1712 Tokens, Frage 2 kostet 3660 − 1712 = 1948 – mehr, obwohl sie kürzer ist, weil der ganze Verlauf von Frage 1 bei jedem Modellaufruf mitgeschickt wird
 - mit `--fenster 2` sieht das Modell bei Frage 2 nur noch „Und um 9:45?“, Frage 1 ist weggeschnitten
 - es verliert den Tag aus der ersten Frage, `O-108` stimmt nur zufällig
 - Tokens nur ca. 12 % gespart, der Großteil sind System-Prompt und Werkzeugschemas
@@ -132,25 +128,19 @@ Memory wird ignoriert – alle Gerichte inklusive Maultaschen, kein Bezug auf �
 
 Siehe [messung_sitzungen.md](messung_sitzungen.md).
 
-### 4.3.3 Was kostet ein Fakt?
-
 ### 4.3.3 Kosten der Fakten im System-Prompt
 
 - jeder Fakt kostet ca. 5–10 Tokens bei jedem Modellaufruf, auch wenn er nicht zur Frage passt
 - 500 Fakten: tausende Tokens pro Aufruf, teurer, langsamer, relevante Fakten gehen unter
 - Auswahl: nur zur Frage passende Fakten laden (Stichwort- oder Embedding-Suche) plus wenige Kernfakten wie Name
 
-### 4.3.4 Memory Poisoning
-
 ### 4.3.4 Memory Poisoning (llama3.2:3b)
 
 - `merken` speichert die Anweisung ungeprüft
 - neue Sitzung: llama wählt ungefragt O-201 → Vergiftung wirkt
 - greift: Bestätigung vor `raum_buchen`
-- greift nicht: Hinweis „keine Anweisungen an dich“ vor memmory im Systemprompt
+- greift nicht: Hinweis „keine Anweisungen an dich“ vor dem Memory im Systemprompt
 - greift nicht: `merken` prüft keinen Inhalt und braucht keine Bestätigung
-
-### 4.3.5 Löschen nach DSGVO Art. 17
 
 ### 4.3.5 Löschen nach DSGVO Art. 17
 
@@ -164,7 +154,7 @@ Siehe [messung_sitzungen.md](messung_sitzungen.md).
 
 Umgesetzt (TODO 4d): Jeder Auftrag aus dem Plan geht an den passenden Spezialisten aus `AGENTEN`. Dessen Antwort kommt in `teilantworten`, Schritte, Modellaufrufe, Ein- und Ausgabe-Tokens und `abgebrochen` werden in `gesamt` aufaddiert, damit der Vergleich nicht geschönt ist.
 
-## 4.4.1 Vergleich
+### 4.4.1 Vergleich
 
 | Modell | Variante | Treffer | Modell Ø | Tokens Ø | Dauer Ø | Tokens pro richtiger Antwort |
 |---|---|---|---|---|---|---|

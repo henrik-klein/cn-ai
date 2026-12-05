@@ -8,6 +8,7 @@ Setup, configuration and architecture are described in the [main README](../READ
 - [Aufgabe 2](solutions/task2.md): A new tool and confirmation for write actions
 - [Aufgabe 3](solutions/task3.md): Prompt and tool levers, workflow or agent
 - [Aufgabe 4](solutions/task4.md): State, checkpoints, interruption and long-term memory
+- [Bonus](solutions/bonus.md): ReAct without function calling
 - [Reflection](solutions/reflection.md): Reflection on the exercise
 
 ## Additions to the shared setup
@@ -40,6 +41,8 @@ with `LLM_MODEL=llama3.2:3b` and once with `LLM_MODEL=qwen2.5:3b`:
 ```bash
 docker compose run --rm app messen.py prompts/agent.v1.yaml prompts/agent.v2.yaml workflow
 docker compose run --rm app messen.py prompts/agent.v1.yaml supervisor
+docker compose run --rm -e SUPERVISOR_PROMPT=prompts/supervisor.v2.yaml app messen.py supervisor
+docker compose run --rm app messen.py prompts/agent.v1.yaml react
 docker compose run --rm app messen.py --sitzungen
 ```
 
@@ -62,6 +65,8 @@ docker compose run --rm app memory.py --leeren
 │   ├── task2.md              # new tool and confirmation for Aufgabe 2
 │   ├── task3.md              # levers and workflow vs. agent for Aufgabe 3
 │   ├── task4.md              # state, checkpoints and memory for Aufgabe 4
+│   ├── messung_sitzungen.md  # session measurement with and without memory
+│   ├── bonus.md              # ReAct without function calling
 │   └── reflection.md         # reflection on the exercise
 ├── campus_mcp/
 │   ├── server.py             # MCP server with room and menu tools
@@ -76,10 +81,11 @@ docker compose run --rm app memory.py --leeren
     ├── mcp_werkzeuge.py      # tools from the MCP server
     ├── workflow.py           # fixed routing workflow for comparison
     ├── supervisor.py         # supervisor with specialist agents
+    ├── react.py              # ReAct agent, tools only described in the prompt
     ├── sitzung.py            # conversation state with checkpoints
     ├── orchestrator.py       # agent as state machine with interruption
     ├── memory.py             # long-term memory
-    ├── messen.py             # measures agent, workflow and supervisor
+    ├── messen.py             # measures agent, workflow, supervisor and ReAct
     ├── wissen/               # knowledge base (fictional documents)
     ├── aufgaben.json         # test tasks for messen.py
     └── aufgaben_sitzung.json # follow-up questions for messen.py --sitzungen
