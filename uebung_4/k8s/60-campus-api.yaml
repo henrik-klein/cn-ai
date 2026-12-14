@@ -1,0 +1,112 @@
+# Übung 4, Teil 1 und 2: der Orchestrator als Web-Service.
+#
+# In Übung 3 war die App ein Kommandozeilenprogramm (orchestrator.py), in VL 9
+# ein Job. Jetzt läuft app/api.py dauerhaft und nimmt Anfragen über HTTP an
+# (Port 8001, Endpunkte siehe Kopf von api.py).
+#
+# Image bauen und laden (im Ordner uebung_4):
+#   docker build -t cnai-app:4.0 app
+#   kind load docker-image cnai-app:4.0 --name cnai
+#
+# Anwenden:   kubectl apply -f k8s/60-campus-api.yaml
+# Testen:     kubectl port-forward service/campus-api 8001:8001
+#             python app/frag.py --health
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: campus-api
+  namespace: campus
+  labels:
+    app: campus-api
+spec:
+  replicas: 1      # Teil 2: auf 2 erhöhen
+
+  # Rollout: erst einen neuen Pod dazu (maxSurge 1), alte erst entfernen,
+  # wenn der neue bereit ist (maxUnavailable 0). So sind nie weniger als
+  # `replicas` Pods bereit.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
+  selector:
+    matchLabels:
+      app: campus-api
+  template:
+    metadata:
+      labels:
+        app: campus-api
+    spec:
+      # Nach SIGTERM nimmt uvicorn nichts Neues an, macht laufende Anfragen
+      # aber fertig. Eine Agent-Antwort dauert auf CPU leicht eine Minute.
+      # 180 s = Lebensdauer der Sperre in speicher.py.
+      terminationGracePeriodSeconds: 180
+      containers:
+        - name: api
+          image: cnai-app:4.0
+          imagePullPolicy: IfNotPresent
+          args: ["api.py"]               # ENTRYPOINT im Dockerfile ist python
+
+          envFrom:
+            - configMapRef:
+                name: campus-config
+          env:
+            - name: LLM_API_KEY          # derselbe Key wie beim Model Server
+              valueFrom:
+                secretKeyRef:
+                  name: llm-key
+                  key: LLM_API_KEY
+            - name: PYTHONUNBUFFERED     # print() sofort im Log
+              value: "1"
+
+          ports:
+            - containerPort: 8001
+              name: http
+
+          # Kurz warten, bevor SIGTERM kommt: Bis der Service den Pod
+          # ausgetragen hat, können noch neue Verbindungen ankommen.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          # Readiness: /bereit pingt Valkey (ab Teil 2). Den Model Server
+          # prüft sie bewusst nicht (Teil 1, Aufgabe 3).
+          readinessProbe:
+            httpGet:
+              path: /bereit
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 3
+          # Liveness: /health antwortet, solange die Event-Loop lebt. Der
+          # Agent läuft im Threadpool, blockiert sie also nicht.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: campus-api
+  namespace: campus
+spec:
+  selector:
+    app: campus-api
+  ports:
+    - name: http
+      port: 8001
+      targetPort: http

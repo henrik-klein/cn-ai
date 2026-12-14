@@ -1,0 +1,4 @@
+mcp==1.27.0
+redis==8.1.0
+starlette==1.10.0
+uvicorn==0.55.0

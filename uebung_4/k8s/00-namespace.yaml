@@ -1,0 +1,14 @@
+# Übung 4, Teil 1: ein eigener Namespace für den Campus-Assistenten.
+#
+# Alles aus dieser Übung landet im Namespace campus. So bleibt es getrennt von
+# den Laboren aus VL 9 und VL 10 (Namespace default), und Aufräumen ist ein
+# einziger Befehl: kubectl delete namespace campus
+#
+# Anwenden:   kubectl apply -f k8s/00-namespace.yaml
+# Standard:   kubectl config set-context --current --namespace=campus
+#             (danach braucht kein Befehl mehr -n campus)
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: campus

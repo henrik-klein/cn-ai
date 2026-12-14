@@ -1,0 +1,26 @@
+# Übung 4, Teil 1: Einstellungen für App und MCP-Server.
+#
+# Was in Übung 3 in .env stand, steht hier. Geheim ist davon nur der API-Key
+# des Model Servers. Er gehört nicht in diese Datei und nicht ins Repository,
+# sondern in ein Secret, das ihr mit kubectl anlegt (einmal, vor Teil 1):
+#
+#   kubectl create secret generic llm-key --from-literal=LLM_API_KEY=<euer-zufallswert>
+#
+# Einen Zufallswert erzeugt z. B.  python -c "import secrets; print(secrets.token_hex(16))"
+#
+# Anwenden:   kubectl apply -f k8s/40-campus-config.yaml
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: campus-config
+  namespace: campus
+data:
+  LLM_BASE_URL: "http://modell:8080/v1"
+  LLM_MODEL: "qwen2.5-3b-q4"
+  MCP_URL: "http://campus-mcp:8000/mcp"
+  HEUTE: "2026-11-03"                   # feste Uhr wie in Übung 3
+  PROMPT: "prompts/agent.v1.yaml"
+  # Teil 2: erst eintragen, wenn sitzung.py, memory.py und der MCP-Server
+  # Valkey benutzen können (TODO 2a bis 2c):
+  # REDIS_URL: "redis://zustand:6379/0"

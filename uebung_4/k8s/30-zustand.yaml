@@ -1,0 +1,96 @@
+# Übung 4, Teil 2: ein gemeinsamer Speicher für den Zustand.
+#
+# Valkey ist ein Key-Value-Speicher im Arbeitsspeicher, der Open-Source-Fork von
+# Redis (BSD-Lizenz) und mit Redis-Clients kompatibel. Hier liegen:
+#   sitzung:<id>        der Checkpoint einer Sitzung (JSON), früher sitzungen/<id>.json
+#   sperre:<id>         eine kurze Sperre, solange ein Pod an der Sitzung arbeitet
+#   memory              das Langzeit-Memory (JSON), früher memory.json
+#   buchung:<raum>:<datum>:<uhrzeit>   die Buchungen des MCP-Servers
+#
+# Damit sind App und MCP-Server zustandslos: Jede Replika kann jede Anfrage
+# bearbeiten, und ein gelöschter Pod verliert nichts.
+#
+# Valkey selbst hat Zustand. Mit --appendonly yes schreibt es jede Änderung in
+# eine Datei im PVC und liest sie nach einem Neustart wieder ein. Deshalb gibt
+# es genau eine Replika und die Strategie Recreate (zwei Pods auf derselben
+# Datei wären falsch). Hochverfügbar wäre das erst mit Replikation, etwa
+# Valkey mit Sentinel oder einem Operator. Für die Übung reicht eine Replika.
+#
+# Anwenden:   kubectl apply -f k8s/30-zustand.yaml
+# Testen:     kubectl exec deploy/zustand -- valkey-cli ping      (PONG)
+#             kubectl exec deploy/zustand -- valkey-cli keys '*'
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: zustand-daten
+  namespace: campus
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zustand
+  namespace: campus
+  labels:
+    app: zustand
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: zustand
+  template:
+    metadata:
+      labels:
+        app: zustand
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8.1.11-alpine
+          imagePullPolicy: IfNotPresent
+          args: ["valkey-server", "--appendonly", "yes", "--dir", "/data"]
+          ports:
+            - containerPort: 6379
+              name: valkey
+          volumeMounts:
+            - name: daten
+              mountPath: /data
+          readinessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: daten
+          persistentVolumeClaim:
+            claimName: zustand-daten
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zustand
+  namespace: campus
+spec:
+  selector:
+    app: zustand
+  ports:
+    - name: valkey
+      port: 6379
+      targetPort: valkey

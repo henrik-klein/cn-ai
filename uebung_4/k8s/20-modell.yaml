@@ -1,0 +1,112 @@
+# Übung 4, Teil 1: der eigene Model Server (llama-server aus VL 10).
+#
+# Vorlage: VL_10/labor/k8s/20-llama-q4.yaml. Unterschiede, die ihr einbauen müsst:
+#   - Modell Qwen2.5-3B-Instruct in Q4_K_M statt 0,5B (Datei aus 10-modelle.yaml).
+#     Das 0,5B-Modell schafft keine Werkzeugaufrufe (Testlauf VL 10).
+#   - Genug Kontext pro Slot für einen Agenten: System-Prompt, zehn Werkzeug-
+#     beschreibungen und Verlauf sind schnell 1500 bis 3000 Token.
+#   - Der Server verlangt einen API-Key aus dem Secret llm-key.
+#
+# Anwenden:   kubectl apply -f k8s/20-modell.yaml
+# Testen:     kubectl port-forward service/modell 8080:8080
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: modell
+  namespace: campus
+  labels:
+    app: modell
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: modell
+  template:
+    metadata:
+      labels:
+        app: modell
+    spec:
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server-b12407
+          imagePullPolicy: IfNotPresent
+
+          args:
+            - "-m"
+            - "/models/qwen2.5-3b-instruct-q4_k_m.gguf"
+            - "--alias"
+            - "qwen2.5-3b-q4"          # = LLM_MODEL in der ConfigMap
+            - "--host"
+            - "0.0.0.0"                # sonst nur localhost, der Service käme nicht rein
+            - "--port"
+            - "8080"
+            - "--parallel"
+            - "4"                      # 4 Slots, Continuous Batching
+            - "--ctx-size"
+            - "16384"                  # 16384 / 4 = 4096 Token pro Slot
+            - "--threads"
+            - "4"                      # passt zum CPU-Limit von 4 Kernen
+            - "--metrics"              # /metrics für Teil 4 und den Zusatz
+            - "--cache-ram"
+            - "512"                    # Prompt-Cache im RAM, höchstens 512 MiB
+            - "--jinja"                # Chat-Template aus der GGUF, nötig für Tool Calling
+          env:
+            - name: LLAMA_API_KEY      # llama-server verlangt dann "Authorization: Bearer <key>"
+              valueFrom:
+                secretKeyRef:
+                  name: llm-key
+                  key: LLM_API_KEY
+
+          ports:
+            - containerPort: 8080
+              name: http
+          volumeMounts:
+            - name: modelle
+              mountPath: /models
+              readOnly: true
+
+          resources:
+            requests:
+              cpu: "2"
+              memory: 3Gi
+            limits:
+              cpu: "4"                 # = --threads 4
+              memory: 4Gi
+          startupProbe:                # bis zu 2 s × 90 = 3 min fürs Laden
+            httpGet:
+              path: /health            # 503 solange das Modell lädt, dann 200
+              port: http
+            periodSeconds: 2
+            failureThreshold: 90
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:               # großzügig, /health ist unter Last langsamer
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+
+      volumes:
+        - name: modelle
+          persistentVolumeClaim:
+            claimName: modelle
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: modell
+  namespace: campus
+spec:
+  selector:
+    app: modell
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

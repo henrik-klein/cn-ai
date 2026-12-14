@@ -1,0 +1,40 @@
+# Übung 4, Teil 2: Test mit mehreren Replikas, im Cluster.
+#
+# kubectl port-forward service/campus-api verbindet sich mit genau EINEM Pod.
+# Ob eine Bestätigung auch auf der anderen Replika funktioniert, sieht man nur
+# von innen. Dieser Job läuft im App-Image und spricht den Service an, der jede
+# neue Verbindung auf einen der Pods verteilt.
+#
+# Anwenden:   kubectl apply -f k8s/70-replika-test.yaml
+# Ergebnis:   kubectl logs -f job/replika-test
+# Nochmal:    kubectl delete job replika-test   und erneut anwenden
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: replika-test
+  namespace: campus
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: test
+          image: cnai-app:4.0
+          imagePullPolicy: IfNotPresent
+          args: ["replika_test.py"]
+          envFrom:
+            - configMapRef:
+                name: campus-config
+          env:
+            - name: CAMPUS_API
+              value: "http://campus-api:8001"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi

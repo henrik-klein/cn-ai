@@ -1,0 +1,74 @@
+# Übung 4, Teil 1: Speicher und Download für die Modellgewichte.
+#
+# Wie in VL 10, aber mit dem Modell, das der Agent wirklich braucht. Das 0,5B-
+# Modell aus dem Labor schafft keine Werkzeugaufrufe (Testlauf VL 10). Wir
+# nehmen Qwen2.5-3B-Instruct, also dasselbe Modell wie qwen2.5:3b in Ollama aus
+# Übung 3, als GGUF-Datei in der Quantisierung Q4_K_M:
+#   qwen2.5-3b-instruct-q4_k_m.gguf   2.104.932.768 Bytes (ca. 2,0 GiB)
+# Mit gutem Netz dauert der Download etwa zwei Minuten.
+#
+# Anwenden:   kubectl apply -f k8s/10-modelle.yaml
+# Zusehen:    kubectl logs -f job/modell-download
+# Fertig?     kubectl get jobs      (Complete, 1/1)
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: modelle
+  namespace: campus
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 3Gi             # 2,0 GiB plus Reserve
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: modell-download
+  namespace: campus
+spec:
+  backoffLimit: 4                # Netzabbruch: neue Versuche, curl setzt fort
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        fsGroup: 101             # curl läuft als uid 100, gid 101 (siehe VL 10)
+      containers:
+        - name: download
+          image: curlimages/curl:8.11.1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: BASIS        # feste Revision statt main, siehe VL 10
+              value: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe"
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              cd /models
+              for f in qwen2.5-3b-instruct-q4_k_m.gguf; do
+                if [ -f "$f" ]; then echo "$f ist schon da"; continue; fi
+                echo "lade $f ..."
+                curl -fsSL --retry 5 --retry-delay 3 -C - -o "$f.part" "$BASIS/$f" \
+                  -w "  fertig: %{size_download} Bytes in %{time_total} s\n"
+                mv "$f.part" "$f"
+              done
+              echo "Prüfsummen:"
+              sha256sum -c - <<PRUEF
+              626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d  qwen2.5-3b-instruct-q4_k_m.gguf
+              PRUEF
+              ls -l /models
+          volumeMounts:
+            - name: modelle
+              mountPath: /models
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: modelle
+          persistentVolumeClaim:
+            claimName: modelle
